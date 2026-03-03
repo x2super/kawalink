@@ -1,0 +1,36 @@
+{
+	"name": "kawalink",
+	"version": "1.2.13",
+	"description": "The best lavalink client for discord.js easy for use, thx fork from sakulink",
+	"keywords": [
+		"performance",
+		"lavalink",
+		"kawalink"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+ssh://git@github.com:x2super/kawalink.git"
+	},
+	"license": "ISC",
+	"author": "Kasawa",
+	"type": "commonjs",
+	"main": "@dist/index.js",
+	"files": [
+		"@dist"
+	],
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1",
+		"build": "tsc"
+	},
+	"dependencies": {
+		"@discordjs/collection": "^2.1.1",
+		"axios": "^1.7.7",
+		"lodash": "^4.17.21",
+		"typescript": "^5.5.4"
+	},
+	"devDependencies": {
+		"@types/lodash": "^4.17.7",
+		"@types/node": "^22.5.2",
+		"@types/ws": "^8.5.12"
+	}
+}
