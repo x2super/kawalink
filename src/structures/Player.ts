@@ -3,7 +3,6 @@ import { Manager, SearchQuery, SearchResult } from "./Manager";
 import { Node } from "./Node";
 import { Queue } from "./Queue";
 import { Sizes, State, Structure, TrackUtils, VoiceState } from "./Utils";
-import _ from "lodash";
 import playerCheck from "../utils/PlayerCheck";
 
 /**
@@ -91,7 +90,7 @@ export class Player {
 	 */
 	public readonly data: Record<string, unknown> = {};
 	private static _manager: Manager;
-	private dynamicLoopInterval: NodeJS.Timeout;
+	private dynamicLoopInterval?: NodeJS.Timeout;
 
 	/**
 	 * Sets a custom data value for the player.
@@ -215,11 +214,12 @@ export class Player {
 		this.state = "DESTROYING";
 
 		if (disconnect) this.disconnect();
+		if (this.dynamicLoopInterval) clearInterval(this.dynamicLoopInterval);
 
 		this.node.rest.destroyPlayer(this.guild);
 		this.manager.emit("playerDestroy", this);
 		this.manager.players.delete(this.guild);
-		this.manager.db.delete(`players.${this.guild}`);
+		this.manager.db?.delete(`players.${this.guild}`);
 	}
 
 	/**
@@ -258,10 +258,12 @@ export class Player {
 	 * @returns {this} - The player instance.
 	 */
 	public async moveNode(node?: string): Promise<this> {
-		if (node) node = node;
-		else node = this.manager.leastLoadNodes.filter((node) => node.options.playback).first()?.options.identifier;
+		node = node ?? this.manager.idealNodes.filter((node) => node.options.playback && node.options.identifier !== this.node.options.identifier).first()?.options.identifier;
 
-		if (!node) this.destroy();
+		if (!node) {
+			this.destroy();
+			throw new RangeError("No nodes available.");
+		}
 
 		if (!this.manager.nodes.has(node)) throw new RangeError("No nodes available.");
 		if (this.node.options.identifier === node) return this;
@@ -276,11 +278,12 @@ export class Player {
 
 		const currentNode = this.node;
 		const destinationNode = this.manager.nodes.get(node);
+		if (!destinationNode) throw new RangeError("No nodes available.");
 		let position = this.position;
 
 		if (currentNode.connected) {
 			const fetchedPlayer: any = await currentNode.rest.get(`/${currentNode.options.version}/sessions/${currentNode.sessionId}/players/${this.guild}`);
-			position = fetchedPlayer.track.info.position;
+			position = fetchedPlayer?.state?.position ?? this.position;
 		}
 
 		await destinationNode.rest.updatePlayer({
@@ -315,7 +318,7 @@ export class Player {
 		});
 
 		this.node = destinationNode;
-		destroyOldNode(currentNode);
+		await destroyOldNode(currentNode);
 
 		return this;
 	}
@@ -347,8 +350,10 @@ export class Player {
 	 * @returns {Promise<void>} A promise that resolves when the track is played.
 	 */
 	public async play(optionsOrTrack?: PlayOptions | Track | UnresolvedTrack, playOptions?: PlayOptions): Promise<void> {
+		const hasTrack = typeof optionsOrTrack !== "undefined" && TrackUtils.validate(optionsOrTrack);
+
 		// If a track is provided, set it as the current track in the queue.
-		if (typeof optionsOrTrack !== "undefined" && TrackUtils.validate(optionsOrTrack)) {
+		if (hasTrack) {
 			if (this.queue.current) this.queue.previous = this.queue.current;
 			this.queue.current = optionsOrTrack as Track;
 		}
@@ -357,7 +362,7 @@ export class Player {
 		if (!this.queue.current) throw new RangeError("No current track.");
 
 		// Determine the final play options.
-		const finalOptions = playOptions ? playOptions : ["startTime", "endTime", "noReplace"].every((v) => Object.keys(optionsOrTrack || {}).includes(v)) ? (optionsOrTrack as PlayOptions) : {};
+		const finalOptions = playOptions ?? (!hasTrack && optionsOrTrack && typeof optionsOrTrack === "object" ? (optionsOrTrack as PlayOptions) : {});
 
 		// Resolve the current track if it is an unresolved track.
 		if (TrackUtils.isUnresolvedTrack(this.queue.current)) {
@@ -366,7 +371,8 @@ export class Player {
 			} catch (error) {
 				// Emit an error event and play the next track if there is one.
 				this.manager.emit("trackError", this, this.queue.current, error);
-				if (this.queue[0]) return this.play(this.queue[0]);
+				const next = this.queue.shift();
+				if (next) return this.play(next);
 				return;
 			}
 		}
@@ -382,8 +388,15 @@ export class Player {
 		});
 
 		// Update the player's state and volume.
-		Object.assign(this, { position: 0, playing: true });
+		Object.assign(this, { position: 0, playing: true, paused: false });
 		this.save();
+	}
+
+	public enqueue(track: (Track | UnresolvedTrack) | (Track | UnresolvedTrack)[], offset?: number): this {
+		this.queue.add(track, offset);
+		this.manager.emit("queueUpdate", this);
+		this.save();
+		return this;
 	}
 
 	/**
@@ -395,6 +408,7 @@ export class Player {
 	 */
 	public setVolume(volume: number): this {
 		if (isNaN(volume)) throw new TypeError("Volume must be a number.");
+		volume = Math.max(0, Math.min(Number(volume), 1000));
 
 		// Update the player's volume and send a REST request to the Lavalink node.
 		this.node.rest.updatePlayer({
@@ -406,6 +420,8 @@ export class Player {
 
 		// Update the player's volume property.
 		this.volume = volume;
+		this.manager.emit("playerVolumeChange", this, volume);
+		this.save();
 
 		return this;
 	}
@@ -491,20 +507,18 @@ export class Player {
 		}
 
 		if (repeat) {
+			if (this.dynamicLoopInterval) clearInterval(this.dynamicLoopInterval);
 			this.trackRepeat = false;
 			this.queueRepeat = false;
 			this.dynamicRepeat = true;
 
 			this.dynamicLoopInterval = setInterval(() => {
 				if (!this.dynamicRepeat) return;
-				let shuffled = _.shuffle(this.queue);
-				this.queue.clear();
-				shuffled.forEach((track) => {
-					this.queue.add(track);
-				});
+				this.queue.shuffle();
+				this.manager.emit("queueUpdate", this);
 			}, ms);
 		} else {
-			clearInterval(this.dynamicLoopInterval);
+			if (this.dynamicLoopInterval) clearInterval(this.dynamicLoopInterval);
 			this.trackRepeat = false;
 			this.queueRepeat = false;
 			this.dynamicRepeat = false;
@@ -552,7 +566,37 @@ export class Player {
 			},
 		});
 
+		this.playing = false;
+		this.paused = false;
 		return this;
+	}
+
+	public skip(amount = 1): this {
+		if (!Number.isInteger(amount) || amount < 1) throw new RangeError("Amount must be a positive integer.");
+		return this.stop(amount);
+	}
+
+	public skipTo(index: number): this {
+		const next = this.queue.skipTo(index);
+		this.manager.emit("queueUpdate", this);
+		this.play(next as Track | UnresolvedTrack);
+		return this;
+	}
+
+	public moveQueue(from: number, to: number): this {
+		this.queue.move(from, to);
+		this.manager.emit("queueUpdate", this);
+		this.save();
+		return this;
+	}
+
+	public removeDuplicates(): number {
+		const removed = this.queue.removeDuplicates();
+		if (removed > 0) {
+			this.manager.emit("queueUpdate", this);
+			this.save();
+		}
+		return removed;
 	}
 
 	/**
@@ -578,6 +622,8 @@ export class Player {
 			},
 		});
 
+		this.manager.emit("playerPause", this, pause);
+		this.save();
 		return this;
 	}
 
@@ -587,6 +633,7 @@ export class Player {
 	 * @returns {this} - The player instance.
 	 */
 	public previous(): this {
+		if (!this.queue.previous) throw new RangeError("No previous track.");
 		this.queue.unshift(this.queue.previous);
 		this.stop();
 
@@ -602,7 +649,7 @@ export class Player {
 	 * @returns {this} - The player instance.
 	 */
 	public seek(position: number): this {
-		if (!this.queue.current) return undefined;
+		if (!this.queue.current) return this;
 		position = Number(position);
 
 		if (isNaN(position)) {
@@ -626,7 +673,7 @@ export class Player {
 	 * Saves the player data to the database.
 	 */
 	public save() {
-		if (!this.manager.options.autoResume) return;
+		if (!this.manager.options.autoResume || !this.manager.db) return;
 
 		this.manager.db.set(`players.${this.guild}`, {
 			guild: this.guild,
@@ -639,6 +686,7 @@ export class Player {
 			isAutoplay: this.isAutoplay,
 			current: this.queue.current ? this.queue.current.track : null,
 			queue: this.queue.map((track) => track.track),
+			position: this.position,
 		});
 	}
 }

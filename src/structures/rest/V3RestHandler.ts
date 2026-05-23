@@ -1,5 +1,5 @@
 import { Node } from "../Node";
-import axios, { AxiosRequestConfig } from "axios";
+import axios, { AxiosError, AxiosRequestConfig } from "axios";
 
 /**
  * This class handles all the HTTP requests to the Lavalink node.
@@ -62,7 +62,7 @@ export class V3RestHandler {
 	public async updatePlayer(options: {
 		guildId: string;
 		data: {
-			encodedTrack?: string;
+			encodedTrack?: string | null;
 			identifier?: string;
 			startTime?: number;
 			endTime?: number;
@@ -74,12 +74,13 @@ export class V3RestHandler {
 				token: string;
 				sessionId: string;
 				endpoint: string;
-				channelId?: string;
+				channelId?: string | null;
 			};
 			noReplace?: boolean;
 		};
 	}): Promise<unknown> {
-		return await this.patch(`/v3/sessions/${this.sessionId}/players/${options.guildId}?noReplace=false`, options.data);
+		const { noReplace, ...data } = options.data;
+		return await this.patch(`/v3/sessions/${this.sessionId}/players/${options.guildId}?noReplace=${Boolean(noReplace)}`, data);
 	}
 
 	/**
@@ -99,22 +100,42 @@ export class V3RestHandler {
 	 * @returns The response of the Lavalink node.
 	 */
 	private async request(method: string, endpoint: string, body?: object | unknown): Promise<unknown> {
-		try {
-			const response = await axios({
-				method,
-				data: body,
-				cache: false,
-				url: this.url + endpoint,
-				headers: {
-					"Content-Type": "application/json",
-					Authorization: this.password,
-				},
-			} as AxiosRequestConfig);
+		const retryAmount = this.node.options.requestRetryAmount ?? 1;
+		let lastError: unknown;
 
-			return response.data;
-		} catch (e) {
-			return null;
+		for (let attempt = 0; attempt <= retryAmount; attempt++) {
+			try {
+				const response = await axios({
+					method,
+					data: body,
+					cache: false,
+					url: this.url + endpoint,
+					timeout: this.node.options.requestTimeout ?? 10000,
+					headers: {
+						"Content-Type": "application/json",
+						Authorization: this.password,
+					},
+				} as AxiosRequestConfig);
+
+				return response.data;
+			} catch (error) {
+				lastError = error;
+				if (attempt < retryAmount) await new Promise((resolve) => setTimeout(resolve, this.node.options.requestRetryDelay ?? 250));
+			}
 		}
+
+		throw this.createRequestError(method, endpoint, lastError);
+	}
+
+	private createRequestError(method: string, endpoint: string, error: unknown): Error {
+		if (axios.isAxiosError(error)) {
+			const axiosError = error as AxiosError;
+			const status = axiosError.response?.status;
+			const message = status ? `Lavalink REST ${method} ${endpoint} failed with status ${status}.` : `Lavalink REST ${method} ${endpoint} failed: ${axiosError.message}`;
+			return new Error(message);
+		}
+
+		return error instanceof Error ? error : new Error(`Lavalink REST ${method} ${endpoint} failed.`);
 	}
 
 	/**

@@ -52,9 +52,9 @@ export class Filters {
 				},
 				guildId: this.player.guild,
 			});
-			console.log("Filters updated successfully.");
+			this.player.manager.emit("filtersUpdate", this.player);
 		} catch (error) {
-			console.error("Error updating filters:", error);
+			this.player.manager.emit("filtersError", this.player, error instanceof Error ? error : new Error(String(error)));
 		}
 
 		return this;
@@ -82,7 +82,6 @@ export class Filters {
 	 */
 	private setFilterStatus(filter: keyof availableFilters, status: boolean): this {
 		this.filterStatus[filter] = status;
-		console.log(`Filter ${filter} status set to ${status}`);
 		return this;
 	}
 

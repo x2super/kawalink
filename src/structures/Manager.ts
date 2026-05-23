@@ -1,7 +1,7 @@
-import { LoadType, Plugin, Structure, TrackData, TrackEndEvent, TrackExceptionEvent, TrackStartEvent, TrackStuckEvent, TrackUtils, VoicePacket, VoiceServer, WebSocketClosedEvent } from "./Utils";
+import { LoadType, PlayerUpdate, Plugin, Structure, TrackData, TrackEndEvent, TrackExceptionEvent, TrackStartEvent, TrackStuckEvent, TrackUtils, VoicePacket, VoiceServer, WebSocketClosedEvent } from "./Utils";
 import { Collection } from "@discordjs/collection";
 import { EventEmitter } from "events";
-import { Node, NodeOptions } from "./Node";
+import { Node, NodeOptions, NodeStats } from "./Node";
 import { Player, PlayerOptions, Track, UnresolvedTrack } from "./Player";
 import { version, VoiceState } from "..";
 import { Database } from "../utils/Database";
@@ -89,6 +89,10 @@ export interface Manager {
 	 */
 	on(event: "nodeRaw", listener: (payload: unknown) => void): this;
 
+	on(event: "nodeStats", listener: (node: Node, stats: NodeStats) => void): this;
+
+	on(event: "nodeResume", listener: (node: Node, players: number) => void): this;
+
 	/**
 	 * Adds an event listener for the "playerCreate" event.
 	 *
@@ -97,6 +101,18 @@ export interface Manager {
 	 * @return {this} The Manager instance.
 	 */
 	on(event: "playerCreate", listener: (player: Player) => void): this;
+
+	on(event: "playerUpdate", listener: (player: Player, state: PlayerUpdate["state"]) => void): this;
+
+	on(event: "playerPause", listener: (player: Player, paused: boolean) => void): this;
+
+	on(event: "playerVolumeChange", listener: (player: Player, volume: number) => void): this;
+
+	on(event: "queueUpdate", listener: (player: Player) => void): this;
+
+	on(event: "filtersUpdate", listener: (player: Player) => void): this;
+
+	on(event: "filtersError", listener: (player: Player, error: Error) => void): this;
 
 	/**
 	 * Adds an event listener for the "playerDestroy" event.
@@ -226,7 +242,7 @@ export class Manager extends EventEmitter {
 	 * @return {Collection<string, Node>} The collection of nodes.
 	 */
 	public get leastUsedNodes(): Collection<string, Node> {
-		return this.nodes.filter((node) => node.connected).sort((a, b) => a.stats.playingPlayers - b.stats.playingPlayers);
+		return this.nodes.filter((node) => node.connected && !node.unhealthy).sort((a, b) => a.stats.playingPlayers - b.stats.playingPlayers);
 	}
 
 	/**
@@ -236,11 +252,23 @@ export class Manager extends EventEmitter {
 	 */
 	public get leastLoadNodes(): Collection<string, Node> {
 		return this.nodes
-			.filter((node) => node.connected)
+			.filter((node) => node.connected && !node.unhealthy)
 			.sort((a, b) => {
-				const aload = a.stats.cpu ? (a.stats.cpu.lavalinkLoad / a.stats.cpu.cores) * 100 : 0;
-				const bload = b.stats.cpu ? (b.stats.cpu.lavalinkLoad / b.stats.cpu.cores) * 100 : 0;
+				const aload = a.stats.cpu && a.stats.cpu.cores ? (a.stats.cpu.lavalinkLoad / a.stats.cpu.cores) * 100 : 0;
+				const bload = b.stats.cpu && b.stats.cpu.cores ? (b.stats.cpu.lavalinkLoad / b.stats.cpu.cores) * 100 : 0;
 				return aload - bload;
+			});
+	}
+
+	public get idealNodes(): Collection<string, Node> {
+		return this.nodes
+			.filter((node) => node.connected && !node.unhealthy)
+			.sort((a, b) => {
+				const aLoad = a.stats.cpu && a.stats.cpu.cores ? (a.stats.cpu.lavalinkLoad / a.stats.cpu.cores) * 100 : 0;
+				const bLoad = b.stats.cpu && b.stats.cpu.cores ? (b.stats.cpu.lavalinkLoad / b.stats.cpu.cores) * 100 : 0;
+				const aPenalty = a.stats.playingPlayers * 10 + a.penalty + aLoad;
+				const bPenalty = b.stats.playingPlayers * 10 + b.penalty + bLoad;
+				return aPenalty - bPenalty;
 			});
 	}
 
@@ -326,7 +354,8 @@ export class Manager extends EventEmitter {
 	 */
 	public async search(query: string | SearchQuery, requester?: unknown): Promise<SearchResult> {
 		// Get the first available node with search enabled
-		const node = this.nodes.filter((node) => node.connected && node.options.search).size > 0 ? this.nodes.filter((node) => node.connected && node.options.search).first() : this.leastLoadNodes.first();
+		const searchNodes = this.idealNodes.filter((node) => node.options.search);
+		const node = searchNodes.size > 0 ? searchNodes.first() : this.idealNodes.first();
 
 		if (!node) throw new Error("No available nodes.");
 
@@ -347,20 +376,21 @@ export class Manager extends EventEmitter {
 				throw new Error("Query not found.");
 			}
 
-			let searchData = [];
+			let searchData: TrackData[] = [];
 			let playlistData: PlaylistRawData | undefined;
 
 			switch (res.loadType) {
 				case "search":
-					searchData = res.data as TrackData[];
+					searchData = Array.isArray(res.data) ? (res.data as TrackData[]) : [];
 					break;
 
 				case "track":
-					searchData = [res.data as TrackData[]];
+					searchData = [res.data as TrackData];
 					break;
 
 				case "playlist":
 					playlistData = res.data as PlaylistRawData;
+					searchData = playlistData.tracks;
 					break;
 			}
 
@@ -375,20 +405,18 @@ export class Manager extends EventEmitter {
 						tracks: playlistData!.tracks.map((track) => TrackUtils.build(track, requester)),
 						duration: playlistData!.tracks.reduce((acc, cur) => acc + (cur.info.length || 0), 0),
 
-						url: playlistData!.pluginInfo.url,
+						url: playlistData!.pluginInfo?.url ?? null,
 					}
 					: null;
 
 			// Construct the search result
-			const result: SearchResult = {
+			return {
 				loadType: res.loadType,
-				tracks: tracks || playlistData!.tracks.map((track) => TrackUtils.build(track, requester)),
+				tracks,
 				playlist,
 			};
-
-			return result;
 		} catch (err) {
-			throw new Error(err);
+			throw err instanceof Error ? err : new Error(String(err));
 		}
 	}
 
@@ -399,23 +427,16 @@ export class Manager extends EventEmitter {
 	 * @return {Promise<TrackData[]>} A promise that resolves to the decoded tracks.
 	 * @throws {Error} If no available nodes are found.
 	 */
-	public decodeTracks(tracks: string[]): Promise<TrackData[]> {
-		return new Promise(async (resolve, reject) => {
-			// Get the first available node
-			const node =
-				this.nodes.filter((node) => node.connected && node.options.search).size > 0 ? this.nodes.filter((node) => node.connected && node.options.search).first() : this.leastLoadNodes.first();
+	public async decodeTracks(tracks: string[]): Promise<TrackData[]> {
+		const searchNodes = this.idealNodes.filter((node) => node.options.search);
+		const node = searchNodes.size > 0 ? searchNodes.first() : this.idealNodes.first();
 
-			if (!node) throw new Error("No available nodes.");
+		if (!node) throw new Error("No available nodes.");
 
-			// Send a POST request to the node's REST API to decode the tracks
-			const res = (await node.rest.post(`/${node.options.version}/decodetracks`, JSON.stringify(tracks)).catch((err) => reject(err))) as TrackData[];
+		const res = (await node.rest.post(`/${node.options.version}/decodetracks`, tracks)) as TrackData[];
 
-			if (!res) {
-				return reject(new Error("No data returned from query."));
-			}
-
-			return resolve(res);
-		});
+		if (!res) throw new Error("No data returned from query.");
+		return res;
 	}
 
 	/**
@@ -484,7 +505,6 @@ export class Manager extends EventEmitter {
 		const node = this.nodes.get(identifier);
 		if (!node) return;
 		node.destroy();
-		this.nodes.delete(identifier);
 	}
 
 	/**
@@ -503,18 +523,7 @@ export class Manager extends EventEmitter {
 
 		if ("token" in voiceState) {
 			player.voiceState.event = voiceState;
-
-			await player.node.rest.updatePlayer({
-				guildId: player.guild,
-				data: {
-					voice: {
-						token: voiceState.token,
-						endpoint: voiceState.endpoint,
-						sessionId: player.voiceState.sessionId,
-						channelId: player.voiceChannel,
-					},
-				},
-			});
+			await this.sendVoiceUpdate(player);
 		} else {
 			if (voiceState.user_id !== this.options.clientId) return;
 
@@ -523,6 +532,7 @@ export class Manager extends EventEmitter {
 
 				player.voiceState.sessionId = voiceState.session_id;
 				player.voiceChannel = voiceState.channel_id;
+				await this.sendVoiceUpdate(player);
 			} else {
 				this.emit("playerDisconnect", player, player.voiceChannel);
 				player.voiceChannel = null;
@@ -530,6 +540,25 @@ export class Manager extends EventEmitter {
 				player.destroy();
 			}
 		}
+	}
+
+	private async sendVoiceUpdate(player: Player): Promise<void> {
+		const event = player.voiceState.event;
+		const sessionId = player.voiceState.sessionId;
+
+		if (!event?.token || !event.endpoint || !sessionId || !player.voiceChannel) return;
+
+		await player.node.rest.updatePlayer({
+			guildId: player.guild,
+			data: {
+				voice: {
+					token: event.token,
+					endpoint: event.endpoint,
+					sessionId,
+					channelId: player.voiceChannel,
+				},
+			},
+		});
 	}
 }
 
@@ -646,7 +675,7 @@ export interface LavalinkResponse {
 	/**
 	 * The data payload.
 	 */
-	data: TrackData[] | PlaylistRawData;
+	data: TrackData | TrackData[] | PlaylistRawData;
 }
 
 /**
@@ -687,7 +716,7 @@ export interface PlaylistRawData {
 		/**
 		 * The URL of the plugin.
 		 */
-		url: string;
+		url?: string;
 	};
 	/**
 	 * The list of tracks in the playlist.
@@ -714,5 +743,5 @@ export interface PlaylistData {
 	/**
 	 * The URL of the playlist.
 	 */
-	url: string;
+	url: string | null;
 }

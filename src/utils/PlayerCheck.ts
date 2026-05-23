@@ -45,12 +45,12 @@ export default function playerCheck(options: PlayerOptions): void {
 	}
 
 	// Check the validity of the textChannel option
-	if (textChannel && typeof textChannel !== "string" && !/^\d+$/.test(textChannel)) {
+	if (textChannel && (typeof textChannel !== "string" || !/^\d+$/.test(textChannel))) {
 		throw new TypeError('Player option "textChannel" must be a non-empty string.');
 	}
 
 	// Check the validity of the voiceChannel option
-	if (voiceChannel && typeof voiceChannel !== "string" && !/^\d+$/.test(voiceChannel)) {
+	if (voiceChannel && (typeof voiceChannel !== "string" || !/^\d+$/.test(voiceChannel))) {
 		throw new TypeError('Player option "voiceChannel" must be a non-empty string.');
 	}
 

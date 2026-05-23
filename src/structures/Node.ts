@@ -51,15 +51,21 @@ export class Node {
 	 */
 	private reconnectTimeout?: NodeJS.Timeout;
 
+	private healthCheckInterval?: NodeJS.Timeout;
+
 	/**
 	 * The number of reconnect attempts made to the node.
 	 */
 	private reconnectAttempts = 1;
 
+	private advancingPlayers = new Set<string>();
+
 	/**
 	 * The timestamp of the last message sent to the node.
 	 */
 	private lastWSMessage: number = 0;
+
+	public unhealthy = false;
 
 	/**
 	 * Indicates whether the node is connected.
@@ -67,6 +73,12 @@ export class Node {
 	public get connected(): boolean {
 		if (!this.socket) return false;
 		return this.socket.readyState === WebSocket.OPEN;
+	}
+
+	public get penalty(): number {
+		const cpuPenalty = this.stats.cpu && this.stats.cpu.cores ? (this.stats.cpu.lavalinkLoad / this.stats.cpu.cores) * 100 : 0;
+		const framePenalty = this.stats.frameStats ? (this.stats.frameStats.deficit ?? 0) + (this.stats.frameStats.nulled ?? 0) : 0;
+		return cpuPenalty + framePenalty;
 	}
 
 	/**
@@ -105,6 +117,9 @@ export class Node {
 			secure: false,
 			retryAmount: Infinity,
 			retryDelay: 1000,
+			requestRetryAmount: 1,
+			requestRetryDelay: 250,
+			requestTimeout: 10000,
 			search: true,
 			playback: true,
 			version: "v4",
@@ -135,7 +150,7 @@ export class Node {
 		if (this.options.version === "v4") this.rest = new V4RestHandler(this);
 		else this.rest = new V3RestHandler(this);
 
-		setInterval(() => {
+		this.healthCheckInterval = setInterval(() => {
 			if (this.connected && this.lastWSMessage + 300000 < Date.now()) {
 				this.destroy();
 				this.manager.createNode(this.options).connect();
@@ -149,6 +164,7 @@ export class Node {
 	public connect(): void {
 		// If already connected, return
 		if (this.connected) return;
+		this.unhealthy = false;
 
 		// Set up the headers for the WebSocket connection
 		const headers = Object.assign({
@@ -176,9 +192,6 @@ export class Node {
 	 * Destroys the Lavalink node.
 	 */
 	public destroy(): void {
-		// If not connected, return
-		if (!this.connected) return;
-
 		// Get all players connected to this node
 		const players = this.manager.players.filter((p) => p.node == this);
 
@@ -204,10 +217,11 @@ export class Node {
 
 		// Clear the reconnect timeout
 		clearTimeout(this.reconnectTimeout);
+		clearInterval(this.healthCheckInterval);
 
 		// Emit events and remove the node from the manager's nodes collection
 		this.manager.emit("nodeDestroy", this);
-		this.manager.destroyNode(this.options.identifier);
+		this.manager.nodes.delete(this.options.identifier);
 	}
 
 	/**
@@ -244,6 +258,8 @@ export class Node {
 	protected open(): void {
 		// If a reconnect timeout is set, clear it
 		if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+		this.unhealthy = false;
+		this.reconnectAttempts = 1;
 
 		// Emit an event
 		this.manager.emit("nodeConnect", this);
@@ -254,12 +270,15 @@ export class Node {
 	 * @param code - The WebSocket close code.
 	 * @param reason - The WebSocket close reason.
 	 */
-	protected close(code: number, reason: string): void {
+	protected close(code: number, reason: Buffer | string): void {
+		const closeReason = reason.toString();
+		this.unhealthy = true;
+
 		// Emit an event
-		this.manager.emit("nodeDisconnect", this, { code, reason });
+		this.manager.emit("nodeDisconnect", this, { code, reason: closeReason });
 
 		// If the close code is not 1000 (normal closure) or the reason is not "destroy", attempt to reconnect
-		if (code !== 1000 || reason !== "destroy") this.reconnect();
+		if (code !== 1000 || closeReason !== "destroy") this.reconnect();
 
 		// Move all players connected to this node to another node
 		this.manager.players
@@ -291,7 +310,13 @@ export class Node {
 		else if (d instanceof ArrayBuffer) d = Buffer.from(d);
 
 		// Parse the payload
-		const payload = JSON.parse(d.toString());
+		let payload: any;
+		try {
+			payload = JSON.parse(d.toString());
+		} catch (error) {
+			this.manager.emit("nodeError", this, error instanceof Error ? error : new Error("Invalid websocket payload."));
+			return;
+		}
 
 		// If the payload is missing an operation code, return
 		if (!payload.op) return;
@@ -306,11 +331,15 @@ export class Node {
 				// Update the Node's stats
 				delete payload.op;
 				this.stats = { ...payload } as unknown as NodeStats;
+				this.manager.emit("nodeStats", this, this.stats);
 				break;
 			case "playerUpdate":
 				// Update the player's position
 				const player = this.manager.players.get(payload.guildId);
-				if (player) player.position = payload.state.position || 0;
+				if (player) {
+					player.position = payload.state.position || 0;
+					this.manager.emit("playerUpdate", player, payload.state);
+				}
 				break;
 			case "event":
 				// Handle the event
@@ -325,7 +354,10 @@ export class Node {
 				const identifier = this.options.identifier ?? this.options.host.replace(/\./g, "-");
 				this.manager.db.set(`sessionId.${identifier}`, this.sessionId);
 
-				if (!this.manager.options.autoResume) return;
+				if (!this.manager.options.autoResume) {
+					this.manager.emit("nodeResume", this, 0);
+					return;
+				}
 
 				// Resume the session
 				await this.rest.patch(`/${this.options.version}/sessions/${this.sessionId}`, {
@@ -335,11 +367,12 @@ export class Node {
 
 				// Get all players that were resumed
 				const resumedPlayers = <any[]>await this.rest.getAllPlayers();
+				let resumedCount = 0;
 
 				// Resume each player
 				for (const resumedPlayer of resumedPlayers) {
 					// If the player is already active, skip it
-					if (this.manager.players["get"](resumedPlayer.guildId)) return;
+					if (this.manager.players.get(resumedPlayer.guildId)) continue;
 
 					// Get previous player information from the database
 					const previousInfosPlayer: any = this.manager.db.get(`players.${resumedPlayer.guildId}`) || {};
@@ -347,7 +380,7 @@ export class Node {
 					// If the previous player information is missing required data, delete it from the database and skip it
 					if (!previousInfosPlayer.guild || !previousInfosPlayer.voiceChannel || !previousInfosPlayer.textChannel) {
 						this.manager.db.delete(`players.${resumedPlayer.guildId}`);
-						return;
+						continue;
 					}
 
 					// Create a new player with the previous player information
@@ -363,7 +396,7 @@ export class Node {
 					});
 
 					// If the player was not playing anything, skip it
-					if (!previousInfosPlayer.current) return;
+					if (!previousInfosPlayer.current) continue;
 
 					// Set the player's state to resuming
 					player.state = "RESUMING";
@@ -419,7 +452,9 @@ export class Node {
 							},
 						},
 					});
+					resumedCount++;
 				}
+				this.manager.emit("nodeResume", this, resumedCount);
 				break;
 			default:
 				// Emit an error if the payload has an unknown operation code
@@ -454,7 +489,7 @@ export class Node {
 				}
 
 				player.save();
-				this.trackEnd(player, track as Track, payload);
+				void this.trackEnd(player, track as Track, payload);
 				break;
 			case "TrackStuckEvent":
 				// Handle the track stuck event
@@ -494,25 +529,33 @@ export class Node {
 	 * @param track - The track that ended.
 	 * @param payload - The payload of the event.
 	 */
-	protected trackEnd(player: Player, track: Track, payload: TrackEndEvent): Promise<void> {
+	protected async trackEnd(player: Player, track: Track, payload: TrackEndEvent): Promise<void> {
 		if (player.state === "MOVING" || player.state === "RESUMING") return;
+		if (this.advancingPlayers.has(player.guild)) return;
 
 		const { reason } = payload;
+		const emitQueueUpdate = () => this.manager.emit("queueUpdate", player);
 
+		this.advancingPlayers.add(player.guild);
+
+		try {
 		if (["loadFailed", "cleanup"].includes(reason)) {
 			player.queue.previous = player.queue.current;
+			if (player.queue.previous) player.queue.history.push(player.queue.previous);
 			player.queue.current = player.queue.shift();
+			emitQueueUpdate();
 
 			if (!player.queue.current) {
-				this.queueEnd(player, track, payload);
+				await this.queueEnd(player, track, payload);
 				return;
 			}
 
 			this.manager.emit("trackEnd", player, track, payload);
-			if (this.manager.options.autoPlay) player.play();
+			if (this.manager.options.autoPlay) await this.playNext(player, track);
 		} else if (reason === "replaced") {
 			this.manager.emit("trackEnd", player, track, payload);
 			player.queue.previous = player.queue.current;
+			if (player.queue.previous) player.queue.history.push(player.queue.previous);
 		} else if (track && (player.trackRepeat || player.queueRepeat)) {
 			const { queue, trackRepeat, queueRepeat } = player;
 			const { autoPlay } = this.manager.options;
@@ -524,23 +567,46 @@ export class Node {
 			}
 
 			queue.previous = queue.current;
+			if (queue.previous) queue.history.push(queue.previous);
 			queue.current = queue.shift();
+			emitQueueUpdate();
 
 			this.manager.emit("trackEnd", player, track, payload);
 
 			if (payload.reason === "stopped" && !(queue.current = queue.shift())) {
-				this.queueEnd(player, track, payload);
+				await this.queueEnd(player, track, payload);
 				return;
 			}
 
-			if (autoPlay) player.play();
+			if (autoPlay) await this.playNext(player, track);
 		} else if (player.queue.length) {
 			player.queue.previous = player.queue.current;
+			if (player.queue.previous) player.queue.history.push(player.queue.previous);
 			player.queue.current = player.queue.shift();
+			emitQueueUpdate();
 
 			this.manager.emit("trackEnd", player, track, payload);
-			if (this.manager.options.autoPlay) player.play();
-		} else this.queueEnd(player, track, payload);
+			if (this.manager.options.autoPlay) await this.playNext(player, track);
+		} else await this.queueEnd(player, track, payload);
+		} finally {
+			this.advancingPlayers.delete(player.guild);
+		}
+	}
+
+	private async playNext(player: Player, track: Track | UnresolvedTrack): Promise<void> {
+		try {
+			await player.play();
+		} catch (error) {
+			this.manager.emit("trackError", player, track, error);
+			if (player.queue.length) {
+				player.queue.previous = player.queue.current;
+				player.queue.current = player.queue.shift();
+				this.manager.emit("queueUpdate", player);
+				return this.playNext(player, player.queue.previous ?? track);
+			}
+			player.playing = false;
+			player.paused = false;
+		}
 	}
 
 	/**
@@ -552,8 +618,19 @@ export class Node {
 	protected async queueEnd(player: Player, track: Track, payload: TrackEndEvent): Promise<void> {
 		player.queue.current = null;
 		player.playing = player.isAutoplay;
+		this.manager.emit("queueUpdate", player);
 
-		if (player.isAutoplay) return await this.handleAutoplay(player, track);
+		if (player.isAutoplay) {
+			try {
+				return await this.handleAutoplay(player, track);
+			} catch (error) {
+				player.playing = false;
+				player.paused = false;
+				this.manager.emit("trackError", player, track, error);
+				this.manager.emit("queueEnd", player, track, payload);
+				return;
+			}
+		}
 
 		this.manager.emit("queueEnd", player, track, payload);
 	}
@@ -626,12 +703,13 @@ export class Node {
 		};
 
 		const response = await findMix();
-		const tracks = response.playlist!.tracks.filter((t) => t.uri !== track.uri);
+		const tracks = (response.playlist?.tracks ?? response.tracks).filter((t) => t.uri !== track.uri);
 		const replacement = tracks[Math.floor(Math.random() * tracks.length)];
-		if (replacement) {
-			player.queue.add(replacement);
-		}
-		player.play();
+		if (!replacement) throw new Error("Autoplay could not find a replacement track.");
+
+		player.queue.add(replacement);
+		this.manager.emit("queueUpdate", player);
+		await player.play();
 	}
 }
 
@@ -678,6 +756,16 @@ export interface NodeOptions {
 	 * The timeout for WebSocket requests.
 	 */
 	requestTimeout?: number;
+
+	/**
+	 * The number of times to retry failed REST requests.
+	 */
+	requestRetryAmount?: number;
+
+	/**
+	 * The delay between REST request retries.
+	 */
+	requestRetryDelay?: number;
 
 	/**
 	 * Whether to enable the search functionality.

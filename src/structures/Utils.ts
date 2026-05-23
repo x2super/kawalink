@@ -73,12 +73,12 @@ export class TrackUtils {
 
 		if (Array.isArray(trackOrTracks) && trackOrTracks.length) {
 			for (const track of trackOrTracks) {
-				if (!(track[TRACK_SYMBOL] || track[UNRESOLVED_TRACK_SYMBOL])) return false;
+				if (!track || typeof track !== "object" || !((track as any)[TRACK_SYMBOL] || (track as any)[UNRESOLVED_TRACK_SYMBOL])) return false;
 			}
 			return true;
 		}
 
-		return (trackOrTracks[TRACK_SYMBOL] || trackOrTracks[UNRESOLVED_TRACK_SYMBOL]) === true;
+		return !!trackOrTracks && typeof trackOrTracks === "object" && (((trackOrTracks as any)[TRACK_SYMBOL] || (trackOrTracks as any)[UNRESOLVED_TRACK_SYMBOL]) === true);
 	}
 
 	/**
@@ -88,7 +88,7 @@ export class TrackUtils {
 	 */
 	static isTrack(track: unknown): boolean {
 		if (typeof track === "undefined") throw new RangeError("Provided argument must be present.");
-		return track[TRACK_SYMBOL] === true;
+		return !!track && typeof track === "object" && (track as any)[TRACK_SYMBOL] === true;
 	}
 
 	/**
@@ -98,7 +98,7 @@ export class TrackUtils {
 	 */
 	static isUnresolvedTrack(track: unknown): boolean {
 		if (typeof track === "undefined") throw new RangeError("Provided argument must be present.");
-		return track[UNRESOLVED_TRACK_SYMBOL] === true;
+		return !!track && typeof track === "object" && (track as any)[UNRESOLVED_TRACK_SYMBOL] === true;
 	}
 
 	/**
@@ -119,10 +119,10 @@ export class TrackUtils {
 				duration: data.info.length,
 				isSeekable: data.info.isSeekable,
 				isStream: data.info.isStream,
-				uri: data.info.uri,
+				uri: data.info.uri ?? "",
 				artworkUrl: data.info?.artworkUrl,
 				sourceName: data.info?.sourceName,
-				thumbnail: data.info.uri.includes("youtube") ? `https://img.youtube.com/vi/${data.info.identifier}/default.jpg` : null,
+				thumbnail: data.info.uri?.includes("youtube") ? `https://img.youtube.com/vi/${data.info.identifier}/default.jpg` : null,
 				displayThumbnail(size = "default"): string | null {
 					const finalSize = SIZES.find((s) => s === size) ?? "default";
 					return this.uri.includes("youtube") ? `https://img.youtube.com/vi/${data.info.identifier}/${finalSize}.jpg` : null;

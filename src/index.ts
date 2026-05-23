@@ -28,4 +28,4 @@ export * from "./structures/Filters";
 /**
  * The version of the library.
  */
-export const version = "1.2.13";
+export const version = "1.2.16";

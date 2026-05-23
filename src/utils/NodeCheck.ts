@@ -14,7 +14,7 @@ export default function nodeCheck(options: NodeOptions): void {
 	}
 
 	// Destructure the options object
-	const { host, identifier, password, port, requestTimeout, retryAmount, retryDelay, secure, playback, search } = options;
+	const { host, identifier, password, port, requestRetryAmount, requestRetryDelay, requestTimeout, retryAmount, retryDelay, secure, playback, search } = options;
 
 	// Check the validity of the host option
 	if (typeof host !== "string" || !/.+/.test(host)) {
@@ -39,6 +39,14 @@ export default function nodeCheck(options: NodeOptions): void {
 	// Check the validity of the requestTimeout option
 	if (typeof requestTimeout !== "undefined" && typeof requestTimeout !== "number") {
 		throw new TypeError('Node option "requestTimeout" must be a number.');
+	}
+
+	if (typeof requestRetryAmount !== "undefined" && typeof requestRetryAmount !== "number") {
+		throw new TypeError('Node option "requestRetryAmount" must be a number.');
+	}
+
+	if (typeof requestRetryDelay !== "undefined" && typeof requestRetryDelay !== "number") {
+		throw new TypeError('Node option "requestRetryDelay" must be a number.');
 	}
 
 	// Check the validity of the retryAmount option

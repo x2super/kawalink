@@ -9,9 +9,9 @@ export class Database {
 	public shards: number;
 
 	constructor(clientId: string, shards: number) {
-		this.fetch();
 		this.id = clientId;
 		this.shards = shards;
+		this.fetch();
 	}
 
 	set<T>(key: string, value: T): void {
@@ -104,7 +104,7 @@ export class Database {
 	private save() {
 		try {
 			const filePath = this.getFilePath();
-			fs.writeFileSync(filePath, JSON.stringify(this.data));
+			fs.writeFileSync(filePath, JSON.stringify(this.data, null, 2));
 		} catch (error) {
 			throw new Error("Failed to save data");
 		}

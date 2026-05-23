@@ -18,6 +18,8 @@ export class Queue extends Array<Track | UnresolvedTrack> {
 	 */
 	public previous: Track | UnresolvedTrack | null = null;
 
+	public history: (Track | UnresolvedTrack)[] = [];
+
 	/**
 	 * The total size of the queue, including the current track.
 	 * @type {number}
@@ -126,10 +128,67 @@ export class Queue extends Array<Track | UnresolvedTrack> {
 	/**
 	 * Shuffles the queue.
 	 */
-	public shuffle(): void {
-		for (let i = this.length - 1; i > 0; i--) {
+	public shuffle(options: ShuffleOptions = {}): void {
+		const start = options.keepCurrent ? 0 : 0;
+		for (let i = this.length - 1; i > start; i--) {
 			const j = Math.floor(Math.random() * (i + 1));
 			[this[i], this[j]] = [this[j], this[i]];
 		}
 	}
+
+	public skipTo(index: number): Track | UnresolvedTrack {
+		if (!Number.isInteger(index) || index < 0 || index >= this.length) {
+			throw new RangeError(`Index must be between 0 and ${this.length - 1}.`);
+		}
+
+		if (this.current) {
+			this.previous = this.current;
+			this.history.push(this.current);
+		}
+
+		const skipped = this.splice(0, index + 1);
+		this.current = skipped[skipped.length - 1] ?? null;
+		if (!this.current) throw new RangeError("No track found at the requested index.");
+		return this.current;
+	}
+
+	public move(from: number, to: number): this {
+		if (!Number.isInteger(from) || from < 0 || from >= this.length) throw new RangeError(`"from" must be between 0 and ${this.length - 1}.`);
+		if (!Number.isInteger(to) || to < 0 || to >= this.length) throw new RangeError(`"to" must be between 0 and ${this.length - 1}.`);
+		if (from === to) return this;
+
+		const [track] = this.splice(from, 1);
+		this.splice(to, 0, track);
+		return this;
+	}
+
+	public removeDuplicates(): number {
+		const seen = new Set<string>();
+		let removed = 0;
+
+		for (let i = this.length - 1; i >= 0; i--) {
+			const key = this.getTrackKey(this[i]);
+			if (seen.has(key)) {
+				this.splice(i, 1);
+				removed++;
+			} else {
+				seen.add(key);
+			}
+		}
+
+		return removed;
+	}
+
+	public clearHistory(): void {
+		this.history = [];
+		this.previous = null;
+	}
+
+	private getTrackKey(track: Track | UnresolvedTrack): string {
+		return track.track ?? `${track.title}:${track.author ?? ""}:${track.duration ?? ""}`;
+	}
+}
+
+export interface ShuffleOptions {
+	keepCurrent?: boolean;
 }
