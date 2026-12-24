@@ -5,12 +5,15 @@ import { Player } from "./Player";
  * Class representing the filters to be applied to the audio.
  */
 export class Filters {
+	public channelMix: channelMixOptions | null = null;
 	public distortion: distortionOptions | null = null;
 	public equalizer: Band[] = [];
 	public karaoke: karaokeOptions | null = null;
+	public lowPass: lowPassOptions | null = null;
 	public player: Player;
 	public rotation: rotationOptions | null = null;
 	public timescale: timescaleOptions | null = null;
+	public tremolo: tremoloOptions | null = null;
 	public vibrato: vibratoOptions | null = null;
 	public volume: number = 1.0;
 	private filterStatus: { [key: string]: boolean } = {
@@ -35,17 +38,20 @@ export class Filters {
 	 * @returns The updated Filters instance.
 	 */
 	public async updateFilters(): Promise<this> {
-		const { distortion, equalizer, karaoke, rotation, timescale, vibrato, volume } = this;
+		const { channelMix, distortion, equalizer, karaoke, lowPass, rotation, timescale, tremolo, vibrato, volume } = this;
 
 		try {
 			await this.player.node.rest.updatePlayer({
 				data: {
 					filters: {
+						channelMix,
 						distortion,
 						equalizer,
 						karaoke,
+						lowPass,
 						rotation,
 						timescale,
+						tremolo,
 						vibrato,
 						volume,
 					},
@@ -231,6 +237,18 @@ export class Filters {
 		return this.applyFilter({ property: "distortion", value: distortion });
 	}
 
+	public setTremolo(tremolo?: tremoloOptions): this {
+		return this.applyFilter({ property: "tremolo", value: tremolo });
+	}
+
+	public setChannelMix(channelMix?: channelMixOptions): this {
+		return this.applyFilter({ property: "channelMix", value: channelMix });
+	}
+
+	public setLowPass(lowPass?: lowPassOptions): this {
+		return this.applyFilter({ property: "lowPass", value: lowPass });
+	}
+
 	/**
 	 * Clears all filters.
 	 * @returns The updated Filters instance.
@@ -251,10 +269,13 @@ export class Filters {
 
 		this.player.filters = new Filters(this.player);
 		this.setEqualizer([]);
+		this.setChannelMix(null);
 		this.setDistortion(null);
 		this.setKaraoke(null);
+		this.setLowPass(null);
 		this.setRotation(null);
 		this.setTimescale(null);
+		this.setTremolo(null);
 		this.setVibrato(null);
 
 		await this.updateFilters();
@@ -333,4 +354,20 @@ interface availableFilters {
 	trebleBass: boolean;
 	tv: boolean;
 	vaporwave: boolean;
+}
+
+interface tremoloOptions {
+	frequency: number;
+	depth: number;
+}
+
+interface channelMixOptions {
+	leftToLeft?: number;
+	leftToRight?: number;
+	rightToLeft?: number;
+	rightToRight?: number;
+}
+
+interface lowPassOptions {
+	smoothing?: number;
 }

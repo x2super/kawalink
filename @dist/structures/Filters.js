@@ -13,11 +13,14 @@ exports.Filters = void 0;
 const FiltersEqualizers_1 = require("../utils/FiltersEqualizers");
 class Filters {
     constructor(player) {
+        this.channelMix = null;
         this.distortion = null;
         this.equalizer = [];
         this.karaoke = null;
+        this.lowPass = null;
         this.rotation = null;
         this.timescale = null;
+        this.tremolo = null;
         this.vibrato = null;
         this.volume = 1.0;
         this.filterStatus = {
@@ -36,16 +39,19 @@ class Filters {
     }
     updateFilters() {
         return __awaiter(this, void 0, void 0, function* () {
-            const { distortion, equalizer, karaoke, rotation, timescale, vibrato, volume } = this;
+            const { channelMix, distortion, equalizer, karaoke, lowPass, rotation, timescale, tremolo, vibrato, volume } = this;
             try {
                 yield this.player.node.rest.updatePlayer({
                     data: {
                         filters: {
+                            channelMix,
                             distortion,
                             equalizer,
                             karaoke,
+                            lowPass,
                             rotation,
                             timescale,
+                            tremolo,
                             vibrato,
                             volume,
                         },
@@ -136,6 +142,15 @@ class Filters {
     setDistortion(distortion) {
         return this.applyFilter({ property: "distortion", value: distortion });
     }
+    setTremolo(tremolo) {
+        return this.applyFilter({ property: "tremolo", value: tremolo });
+    }
+    setChannelMix(channelMix) {
+        return this.applyFilter({ property: "channelMix", value: channelMix });
+    }
+    setLowPass(lowPass) {
+        return this.applyFilter({ property: "lowPass", value: lowPass });
+    }
     clearFilters() {
         return __awaiter(this, void 0, void 0, function* () {
             this.filterStatus = {
@@ -152,10 +167,13 @@ class Filters {
             };
             this.player.filters = new Filters(this.player);
             this.setEqualizer([]);
+            this.setChannelMix(null);
             this.setDistortion(null);
             this.setKaraoke(null);
+            this.setLowPass(null);
             this.setRotation(null);
             this.setTimescale(null);
+            this.setTremolo(null);
             this.setVibrato(null);
             yield this.updateFilters();
             return this;
