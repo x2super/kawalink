@@ -26,6 +26,11 @@ export declare class Node {
     constructor(options: NodeOptions);
     connect(): void;
     destroy(): void;
+    getInfo(): Promise<LavalinkInfo>;
+    fetchStats(): Promise<NodeStats>;
+    getRoutePlannerStatus(): Promise<RoutePlannerStatus>;
+    freeRoutePlannerAddress(address: string): Promise<void>;
+    freeAllRoutePlannerAddresses(): Promise<void>;
     private reconnect;
     protected open(): void;
     protected close(code: number, reason: Buffer | string): void;
@@ -79,5 +84,47 @@ export interface FrameStats {
     sent?: number;
     nulled?: number;
     deficit?: number;
+}
+export interface LavalinkInfo {
+    version: {
+        semver: string;
+        major: number;
+        minor: number;
+        patch: number;
+        preRelease?: string;
+        build?: string;
+    };
+    buildTime: number;
+    git: {
+        branch: string;
+        commit: string;
+        commitTime: number;
+    };
+    jvm: string;
+    lavaplayer: string;
+    sourceManagers: string[];
+    filters: string[];
+    plugins: Array<{
+        name: string;
+        version: string;
+    }>;
+    [key: string]: unknown;
+}
+export interface RoutePlannerStatus {
+    class?: string | null;
+    details?: {
+        ipBlock?: {
+            type: string;
+            size: string;
+        };
+        failingAddresses?: Array<{
+            failingAddress: string;
+            failingTimestamp: number;
+            failingTime: string;
+        }>;
+        blockIndex?: string;
+        currentAddressIndex?: string;
+    } | null;
+    [key: string]: unknown;
 }
 //# sourceMappingURL=Node.d.ts.map

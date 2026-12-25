@@ -92,6 +92,27 @@ export class V3RestHandler {
 		return await this.delete(`/v3/sessions/${this.sessionId}/players/${guildId}`);
 	}
 
+	public async getInfo(): Promise<unknown> {
+		return await this.get(`/v3/info`);
+	}
+
+	public async getStats(): Promise<unknown> {
+		return await this.get(`/v3/stats`);
+	}
+
+	public async getRoutePlannerStatus(): Promise<unknown> {
+		return await this.get(`/v3/routeplanner/status`);
+	}
+
+	public async freeRoutePlannerAddress(address: string): Promise<void> {
+		if (typeof address !== "string" || !address.trim()) throw new TypeError("address must be a non-empty string.");
+		await this.post(`/v3/routeplanner/free/address`, { address: address.trim() });
+	}
+
+	public async freeAllRoutePlannerAddresses(): Promise<void> {
+		await this.post(`/v3/routeplanner/free/all`);
+	}
+
 	/**
 	 * Makes a request to the Lavalink node.
 	 * @param method - The method of the request.
@@ -163,7 +184,7 @@ export class V3RestHandler {
 	 * @param body - The body of the request.
 	 * @returns The response of the Lavalink node.
 	 */
-	public async post(endpoint: string, body: unknown): Promise<unknown> {
+	public async post(endpoint: string, body?: unknown): Promise<unknown> {
 		return await this.request("POST", endpoint, body);
 	}
 

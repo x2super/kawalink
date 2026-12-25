@@ -224,6 +224,28 @@ export class Node {
 		this.manager.nodes.delete(this.options.identifier);
 	}
 
+	public async getInfo(): Promise<LavalinkInfo> {
+		return (await this.rest.getInfo()) as LavalinkInfo;
+	}
+
+	public async fetchStats(): Promise<NodeStats> {
+		const stats = (await this.rest.getStats()) as Partial<NodeStats> | null;
+		if (stats && typeof stats === "object") this.stats = { ...this.stats, ...stats };
+		return this.stats;
+	}
+
+	public async getRoutePlannerStatus(): Promise<RoutePlannerStatus> {
+		return (await this.rest.getRoutePlannerStatus()) as RoutePlannerStatus;
+	}
+
+	public async freeRoutePlannerAddress(address: string): Promise<void> {
+		await this.rest.freeRoutePlannerAddress(address);
+	}
+
+	public async freeAllRoutePlannerAddresses(): Promise<void> {
+		await this.rest.freeAllRoutePlannerAddresses();
+	}
+
 	/**
 	 * Reconnects to the Lavalink node after a delay.
 	 */
@@ -881,4 +903,48 @@ export interface FrameStats {
 	 * The deficit of frames.
 	 */
 	deficit?: number;
+}
+
+export interface LavalinkInfo {
+	version: {
+		semver: string;
+		major: number;
+		minor: number;
+		patch: number;
+		preRelease?: string;
+		build?: string;
+	};
+	buildTime: number;
+	git: {
+		branch: string;
+		commit: string;
+		commitTime: number;
+	};
+	jvm: string;
+	lavaplayer: string;
+	sourceManagers: string[];
+	filters: string[];
+	plugins: Array<{
+		name: string;
+		version: string;
+	}>;
+	[key: string]: unknown;
+}
+
+export interface RoutePlannerStatus {
+	class?: string | null;
+	details?: {
+		ipBlock?: {
+			type: string;
+			size: string;
+		};
+		failingAddresses?: Array<{
+			failingAddress: string;
+			failingTimestamp: number;
+			failingTime: string;
+		}>;
+		blockIndex?: string;
+		currentAddressIndex?: string;
+	} | null;
+	[key: string]: unknown;
 }

@@ -116,6 +116,34 @@ class Node {
         this.manager.emit("nodeDestroy", this);
         this.manager.nodes.delete(this.options.identifier);
     }
+    getInfo() {
+        return __awaiter(this, void 0, void 0, function* () {
+            return (yield this.rest.getInfo());
+        });
+    }
+    fetchStats() {
+        return __awaiter(this, void 0, void 0, function* () {
+            const stats = (yield this.rest.getStats());
+            if (stats && typeof stats === "object")
+                this.stats = Object.assign(Object.assign({}, this.stats), stats);
+            return this.stats;
+        });
+    }
+    getRoutePlannerStatus() {
+        return __awaiter(this, void 0, void 0, function* () {
+            return (yield this.rest.getRoutePlannerStatus());
+        });
+    }
+    freeRoutePlannerAddress(address) {
+        return __awaiter(this, void 0, void 0, function* () {
+            yield this.rest.freeRoutePlannerAddress(address);
+        });
+    }
+    freeAllRoutePlannerAddresses() {
+        return __awaiter(this, void 0, void 0, function* () {
+            yield this.rest.freeAllRoutePlannerAddresses();
+        });
+    }
     reconnect() {
         this.reconnectTimeout = setTimeout(() => {
             var _a;

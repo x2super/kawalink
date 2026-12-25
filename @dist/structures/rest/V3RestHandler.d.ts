@@ -28,11 +28,16 @@ export declare class V3RestHandler {
         };
     }): Promise<unknown>;
     destroyPlayer(guildId: string): Promise<unknown>;
+    getInfo(): Promise<unknown>;
+    getStats(): Promise<unknown>;
+    getRoutePlannerStatus(): Promise<unknown>;
+    freeRoutePlannerAddress(address: string): Promise<void>;
+    freeAllRoutePlannerAddresses(): Promise<void>;
     private request;
     private createRequestError;
     get(endpoint: string): Promise<unknown>;
     patch(endpoint: string, body: unknown): Promise<unknown>;
-    post(endpoint: string, body: unknown): Promise<unknown>;
+    post(endpoint: string, body?: unknown): Promise<unknown>;
     delete(endpoint: string): Promise<unknown>;
 }
 //# sourceMappingURL=V3RestHandler.d.ts.map

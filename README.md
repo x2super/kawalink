@@ -204,6 +204,24 @@ player.filters.setEqualizer([
 ]);
 ```
 
+## Node Info and Route Planner
+
+```js
+const node = manager.idealNodes.first();
+
+const info = await node.getInfo();
+console.log(info.version.semver, info.sourceManagers);
+
+const stats = await node.fetchStats();
+console.log(stats.players, stats.playingPlayers, stats.cpu.lavalinkLoad);
+
+const routePlanner = await node.getRoutePlannerStatus();
+console.log(routePlanner.details?.failingAddresses);
+
+await node.freeRoutePlannerAddress("1.2.3.4");
+await node.freeAllRoutePlannerAddresses();
+```
+
 ## Events
 
 ```js

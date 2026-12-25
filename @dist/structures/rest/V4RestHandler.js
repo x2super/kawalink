@@ -52,6 +52,33 @@ class V4RestHandler {
             return yield this.delete(`/v4/sessions/${this.sessionId}/players/${guildId}`);
         });
     }
+    getInfo() {
+        return __awaiter(this, void 0, void 0, function* () {
+            return yield this.get(`/v4/info`);
+        });
+    }
+    getStats() {
+        return __awaiter(this, void 0, void 0, function* () {
+            return yield this.get(`/v4/stats`);
+        });
+    }
+    getRoutePlannerStatus() {
+        return __awaiter(this, void 0, void 0, function* () {
+            return yield this.get(`/v4/routeplanner/status`);
+        });
+    }
+    freeRoutePlannerAddress(address) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (typeof address !== "string" || !address.trim())
+                throw new TypeError("address must be a non-empty string.");
+            yield this.post(`/v4/routeplanner/free/address`, { address: address.trim() });
+        });
+    }
+    freeAllRoutePlannerAddresses() {
+        return __awaiter(this, void 0, void 0, function* () {
+            yield this.post(`/v4/routeplanner/free/all`);
+        });
+    }
     request(method, endpoint, body) {
         return __awaiter(this, void 0, void 0, function* () {
             var _a, _b;
