@@ -36,6 +36,11 @@ export declare class Player {
     disconnect(): this;
     destroy(disconnect?: boolean): void;
     setVoiceChannel(channel: string): this;
+    changeVoiceState(data: {
+        voiceChannel?: string;
+        selfMute?: boolean;
+        selfDeafen?: boolean;
+    }): this;
     setTextChannel(channel: string): this;
     moveNode(node?: string): Promise<this>;
     setNowPlayingMessage(message: NowPlayingMessage): NowPlayingMessage;

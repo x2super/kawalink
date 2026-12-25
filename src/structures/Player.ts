@@ -237,6 +237,33 @@ export class Player {
 		return this;
 	}
 
+	public changeVoiceState(data: { voiceChannel?: string; selfMute?: boolean; selfDeafen?: boolean }): this {
+		if (data.voiceChannel && this.voiceChannel === data.voiceChannel)
+			throw new RangeError("New channel can't be equal to the old channel.");
+
+		const voiceChannel = data.voiceChannel ?? this.voiceChannel;
+		if (!voiceChannel) throw new RangeError("No voice channel has been set.");
+		const selfMute = data.selfMute ?? this.options.selfMute ?? false;
+		const selfDeafen = data.selfDeafen ?? this.options.selfDeafen ?? false;
+
+		this.manager.options.send(this.guild, {
+			op: 4,
+			d: {
+				guild_id: this.guild,
+				channel_id: voiceChannel,
+				self_mute: selfMute,
+				self_deaf: selfDeafen,
+			},
+		});
+
+		this.voiceChannel = voiceChannel;
+		this.options.voiceChannel = voiceChannel;
+		this.options.selfMute = selfMute;
+		this.options.selfDeafen = selfDeafen;
+		this.state = "CONNECTED";
+		return this;
+	}
+
 	/**
 	 * Sets the text channel for the player.
 	 *

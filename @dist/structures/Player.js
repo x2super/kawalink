@@ -123,6 +123,31 @@ class Player {
         this.connect();
         return this;
     }
+    changeVoiceState(data) {
+        var _a, _b, _c, _d, _e;
+        if (data.voiceChannel && this.voiceChannel === data.voiceChannel)
+            throw new RangeError("New channel can't be equal to the old channel.");
+        const voiceChannel = (_a = data.voiceChannel) !== null && _a !== void 0 ? _a : this.voiceChannel;
+        if (!voiceChannel)
+            throw new RangeError("No voice channel has been set.");
+        const selfMute = (_c = (_b = data.selfMute) !== null && _b !== void 0 ? _b : this.options.selfMute) !== null && _c !== void 0 ? _c : false;
+        const selfDeafen = (_e = (_d = data.selfDeafen) !== null && _d !== void 0 ? _d : this.options.selfDeafen) !== null && _e !== void 0 ? _e : false;
+        this.manager.options.send(this.guild, {
+            op: 4,
+            d: {
+                guild_id: this.guild,
+                channel_id: voiceChannel,
+                self_mute: selfMute,
+                self_deaf: selfDeafen,
+            },
+        });
+        this.voiceChannel = voiceChannel;
+        this.options.voiceChannel = voiceChannel;
+        this.options.selfMute = selfMute;
+        this.options.selfDeafen = selfDeafen;
+        this.state = "CONNECTED";
+        return this;
+    }
     setTextChannel(channel) {
         if (typeof channel !== "string")
             throw new TypeError("Channel must be a non-empty string.");
