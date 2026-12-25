@@ -21,5 +21,5 @@ __exportStar(require("./structures/Player"), exports);
 __exportStar(require("./structures/Queue"), exports);
 __exportStar(require("./structures/Utils"), exports);
 __exportStar(require("./structures/Filters"), exports);
-exports.version = "1.2.17";
+exports.version = "1.2.18";
 //# sourceMappingURL=index.js.map

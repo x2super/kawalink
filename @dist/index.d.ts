@@ -4,5 +4,5 @@ export * from "./structures/Player";
 export * from "./structures/Queue";
 export * from "./structures/Utils";
 export * from "./structures/Filters";
-export declare const version = "1.2.17";
+export declare const version = "1.2.18";
 //# sourceMappingURL=index.d.ts.map
