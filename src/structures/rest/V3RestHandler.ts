@@ -113,6 +113,10 @@ export class V3RestHandler {
 		await this.post(`/v3/routeplanner/free/all`);
 	}
 
+	public async loadLyrics(): Promise<unknown> {
+		throw new Error("loadLyrics is only available on v4 nodes.");
+	}
+
 	/**
 	 * Makes a request to the Lavalink node.
 	 * @param method - The method of the request.

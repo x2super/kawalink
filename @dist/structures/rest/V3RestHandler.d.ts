@@ -33,6 +33,7 @@ export declare class V3RestHandler {
     getRoutePlannerStatus(): Promise<unknown>;
     freeRoutePlannerAddress(address: string): Promise<void>;
     freeAllRoutePlannerAddresses(): Promise<void>;
+    loadLyrics(): Promise<unknown>;
     private request;
     private createRequestError;
     get(endpoint: string): Promise<unknown>;

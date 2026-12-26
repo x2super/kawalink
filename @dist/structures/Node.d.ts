@@ -31,6 +31,8 @@ export declare class Node {
     getRoutePlannerStatus(): Promise<RoutePlannerStatus>;
     freeRoutePlannerAddress(address: string): Promise<void>;
     freeAllRoutePlannerAddresses(): Promise<void>;
+    loadLyrics(track: string | Track | UnresolvedTrack, lang?: string): Promise<LyricsResponse>;
+    getLyrics(track: string | Track | UnresolvedTrack, lang?: string): Promise<LyricsResponse>;
     private reconnect;
     protected open(): void;
     protected close(code: number, reason: Buffer | string): void;
@@ -125,6 +127,24 @@ export interface RoutePlannerStatus {
         blockIndex?: string;
         currentAddressIndex?: string;
     } | null;
+    [key: string]: unknown;
+}
+export interface LyricsLine {
+    text: string;
+    time: number | null;
+    duration: number | null;
+    [key: string]: unknown;
+}
+export interface LyricsData {
+    synced: boolean;
+    lang?: string;
+    source?: string;
+    lines: LyricsLine[];
+    [key: string]: unknown;
+}
+export interface LyricsResponse {
+    loadType: "lyrics" | "empty" | string;
+    data: LyricsData | Record<string, unknown>;
     [key: string]: unknown;
 }
 //# sourceMappingURL=Node.d.ts.map

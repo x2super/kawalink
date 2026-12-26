@@ -79,6 +79,11 @@ class V3RestHandler {
             yield this.post(`/v3/routeplanner/free/all`);
         });
     }
+    loadLyrics() {
+        return __awaiter(this, void 0, void 0, function* () {
+            throw new Error("loadLyrics is only available on v4 nodes.");
+        });
+    }
     request(method, endpoint, body) {
         return __awaiter(this, void 0, void 0, function* () {
             var _a, _b;

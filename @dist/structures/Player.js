@@ -71,6 +71,13 @@ class Player {
     search(query, requester) {
         return this.manager.search(query, requester);
     }
+    getLyrics(lang) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (!this.queue.current)
+                throw new RangeError("No track is currently playing.");
+            return this.node.loadLyrics(this.queue.current, lang);
+        });
+    }
     connect() {
         if (!this.voiceChannel)
             throw new RangeError("No voice channel has been set.");

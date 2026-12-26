@@ -144,6 +144,19 @@ class Node {
             yield this.rest.freeAllRoutePlannerAddresses();
         });
     }
+    loadLyrics(track, lang) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const encodedTrack = typeof track === "string" ? track : track === null || track === void 0 ? void 0 : track.track;
+            if (typeof encodedTrack !== "string" || !encodedTrack.trim())
+                throw new TypeError("track must be an encoded track string or a resolved track.");
+            return (yield this.rest.loadLyrics(encodedTrack, lang));
+        });
+    }
+    getLyrics(track, lang) {
+        return __awaiter(this, void 0, void 0, function* () {
+            return this.loadLyrics(track, lang);
+        });
+    }
     reconnect() {
         this.reconnectTimeout = setTimeout(() => {
             var _a;

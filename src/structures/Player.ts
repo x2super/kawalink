@@ -1,6 +1,6 @@
 import { Filters } from "./Filters";
 import { Manager, SearchQuery, SearchResult } from "./Manager";
-import { Node } from "./Node";
+import { LyricsResponse, Node } from "./Node";
 import { Queue } from "./Queue";
 import { Sizes, State, Structure, TrackUtils, VoiceState } from "./Utils";
 import playerCheck from "../utils/PlayerCheck";
@@ -154,6 +154,11 @@ export class Player {
 	 */
 	public search(query: string | SearchQuery, requester?: unknown): Promise<SearchResult> {
 		return this.manager.search(query, requester);
+	}
+
+	public async getLyrics(lang?: string): Promise<LyricsResponse> {
+		if (!this.queue.current) throw new RangeError("No track is currently playing.");
+		return this.node.loadLyrics(this.queue.current, lang);
 	}
 
 	/**

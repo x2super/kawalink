@@ -79,6 +79,16 @@ class V4RestHandler {
             yield this.post(`/v4/routeplanner/free/all`);
         });
     }
+    loadLyrics(encodedTrack, lang) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (typeof encodedTrack !== "string" || !encodedTrack.trim())
+                throw new TypeError("encodedTrack must be a non-empty string.");
+            const params = new URLSearchParams({ encodedTrack: encodedTrack.trim() });
+            if (typeof lang === "string" && lang.trim())
+                params.set("lang", lang.trim());
+            return yield this.get(`/v4/loadlyrics?${params.toString()}`);
+        });
+    }
     request(method, endpoint, body) {
         return __awaiter(this, void 0, void 0, function* () {
             var _a, _b;

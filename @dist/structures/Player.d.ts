@@ -1,6 +1,6 @@
 import { Filters } from "./Filters";
 import { Manager, SearchQuery, SearchResult } from "./Manager";
-import { Node } from "./Node";
+import { LyricsResponse, Node } from "./Node";
 import { Queue } from "./Queue";
 import { Sizes, State, VoiceState } from "./Utils";
 export declare class Player {
@@ -32,6 +32,7 @@ export declare class Player {
     static init(manager: Manager): void;
     constructor(options: PlayerOptions);
     search(query: string | SearchQuery, requester?: unknown): Promise<SearchResult>;
+    getLyrics(lang?: string): Promise<LyricsResponse>;
     connect(): this;
     disconnect(): this;
     destroy(disconnect?: boolean): void;

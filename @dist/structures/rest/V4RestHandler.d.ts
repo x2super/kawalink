@@ -33,6 +33,7 @@ export declare class V4RestHandler {
     getRoutePlannerStatus(): Promise<unknown>;
     freeRoutePlannerAddress(address: string): Promise<void>;
     freeAllRoutePlannerAddresses(): Promise<void>;
+    loadLyrics(encodedTrack: string, lang?: string): Promise<unknown>;
     private request;
     private createRequestError;
     get(endpoint: string): Promise<unknown>;

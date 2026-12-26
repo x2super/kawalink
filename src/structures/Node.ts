@@ -246,6 +246,16 @@ export class Node {
 		await this.rest.freeAllRoutePlannerAddresses();
 	}
 
+	public async loadLyrics(track: string | Track | UnresolvedTrack, lang?: string): Promise<LyricsResponse> {
+		const encodedTrack = typeof track === "string" ? track : track?.track;
+		if (typeof encodedTrack !== "string" || !encodedTrack.trim()) throw new TypeError("track must be an encoded track string or a resolved track.");
+		return (await this.rest.loadLyrics(encodedTrack, lang)) as LyricsResponse;
+	}
+
+	public async getLyrics(track: string | Track | UnresolvedTrack, lang?: string): Promise<LyricsResponse> {
+		return this.loadLyrics(track, lang);
+	}
+
 	/**
 	 * Reconnects to the Lavalink node after a delay.
 	 */
@@ -946,5 +956,26 @@ export interface RoutePlannerStatus {
 		blockIndex?: string;
 		currentAddressIndex?: string;
 	} | null;
+	[key: string]: unknown;
+}
+
+export interface LyricsLine {
+	text: string;
+	time: number | null;
+	duration: number | null;
+	[key: string]: unknown;
+}
+
+export interface LyricsData {
+	synced: boolean;
+	lang?: string;
+	source?: string;
+	lines: LyricsLine[];
+	[key: string]: unknown;
+}
+
+export interface LyricsResponse {
+	loadType: "lyrics" | "empty" | string;
+	data: LyricsData | Record<string, unknown>;
 	[key: string]: unknown;
 }

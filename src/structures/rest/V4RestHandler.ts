@@ -113,6 +113,13 @@ export class V4RestHandler {
 		await this.post(`/v4/routeplanner/free/all`);
 	}
 
+	public async loadLyrics(encodedTrack: string, lang?: string): Promise<unknown> {
+		if (typeof encodedTrack !== "string" || !encodedTrack.trim()) throw new TypeError("encodedTrack must be a non-empty string.");
+		const params = new URLSearchParams({ encodedTrack: encodedTrack.trim() });
+		if (typeof lang === "string" && lang.trim()) params.set("lang", lang.trim());
+		return await this.get(`/v4/loadlyrics?${params.toString()}`);
+	}
+
 	/**
 	 * Makes a request to the Lavalink node.
 	 * @param method - The method of the request.
