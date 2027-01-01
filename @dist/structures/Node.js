@@ -190,7 +190,10 @@ class Node {
             .forEach((p) => {
             if (!this.manager.options.autoMove)
                 return (p.playing = false);
-            p.moveNode();
+            p.moveNode().catch((error) => {
+                p.playing = false;
+                this.manager.emit("nodeError", this, error instanceof Error ? error : new Error("Failed to move player to another node."));
+            });
         });
     }
     error(error) {
