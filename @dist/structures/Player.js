@@ -163,65 +163,82 @@ class Player {
     }
     moveNode(node) {
         return __awaiter(this, void 0, void 0, function* () {
-            var _a, _b, _c, _d, _e;
+            var _a, _b, _c, _d, _e, _f;
             node = node !== null && node !== void 0 ? node : (_a = this.manager.idealNodes.filter((node) => node.options.playback && node.options.identifier !== this.node.options.identifier).first()) === null || _a === void 0 ? void 0 : _a.options.identifier;
-            if (!node) {
-                this.destroy();
+            if (!node || !this.manager.nodes.has(node)) {
+                if (!this.node.connected)
+                    this.playing = false;
                 throw new RangeError("No nodes available.");
             }
-            if (!this.manager.nodes.has(node))
-                throw new RangeError("No nodes available.");
             if (this.node.options.identifier === node)
                 return this;
-            const destroyOldNode = (node) => __awaiter(this, void 0, void 0, function* () {
-                this.state = "MOVING";
-                if (this.manager.nodes.get(node.options.identifier) && this.manager.nodes.get(node.options.identifier).connected)
-                    yield node.rest.destroyPlayer(this.guild);
-                setTimeout(() => (this.state = "CONNECTED"), 5000);
-            });
             const currentNode = this.node;
             const destinationNode = this.manager.nodes.get(node);
             if (!destinationNode)
                 throw new RangeError("No nodes available.");
+            const voiceEvent = (_b = this.voiceState) === null || _b === void 0 ? void 0 : _b.event;
+            const sessionId = (_c = this.voiceState) === null || _c === void 0 ? void 0 : _c.sessionId;
+            if (!(voiceEvent === null || voiceEvent === void 0 ? void 0 : voiceEvent.token) || !voiceEvent.endpoint || !sessionId || !this.voiceChannel) {
+                if (!currentNode.connected)
+                    this.playing = false;
+                throw new RangeError("Voice state is not ready.");
+            }
             let position = this.position;
             if (currentNode.connected) {
-                const fetchedPlayer = yield currentNode.rest.get(`/${currentNode.options.version}/sessions/${currentNode.sessionId}/players/${this.guild}`);
-                position = (_c = (_b = fetchedPlayer === null || fetchedPlayer === void 0 ? void 0 : fetchedPlayer.state) === null || _b === void 0 ? void 0 : _b.position) !== null && _c !== void 0 ? _c : this.position;
+                try {
+                    const fetchedPlayer = yield currentNode.rest.get(`/${currentNode.options.version}/sessions/${currentNode.sessionId}/players/${this.guild}`);
+                    position = (_e = (_d = fetchedPlayer === null || fetchedPlayer === void 0 ? void 0 : fetchedPlayer.state) === null || _d === void 0 ? void 0 : _d.position) !== null && _e !== void 0 ? _e : this.position;
+                }
+                catch (_g) {
+                    position = this.position;
+                }
             }
-            yield destinationNode.rest.updatePlayer({
-                guildId: this.guild,
-                data: {
-                    encodedTrack: (_d = this.queue.current) === null || _d === void 0 ? void 0 : _d.track,
-                    position: position,
-                    volume: this.volume,
-                    paused: this.paused,
-                    filters: {
-                        channelMix: this.filters.channelMix,
-                        distortion: this.filters.distortion,
-                        equalizer: this.filters.equalizer,
-                        karaoke: this.filters.karaoke,
-                        lowPass: this.filters.lowPass,
-                        rotation: this.filters.rotation,
-                        timescale: this.filters.timescale,
-                        tremolo: this.filters.tremolo,
-                        vibrato: this.filters.vibrato,
-                        volume: this.filters.volume,
+            this.state = "MOVING";
+            try {
+                yield destinationNode.rest.updatePlayer({
+                    guildId: this.guild,
+                    data: {
+                        encodedTrack: (_f = this.queue.current) === null || _f === void 0 ? void 0 : _f.track,
+                        position: position,
+                        volume: this.volume,
+                        paused: this.paused,
+                        filters: {
+                            channelMix: this.filters.channelMix,
+                            distortion: this.filters.distortion,
+                            equalizer: this.filters.equalizer,
+                            karaoke: this.filters.karaoke,
+                            lowPass: this.filters.lowPass,
+                            rotation: this.filters.rotation,
+                            timescale: this.filters.timescale,
+                            tremolo: this.filters.tremolo,
+                            vibrato: this.filters.vibrato,
+                            volume: this.filters.volume,
+                        },
+                        voice: {
+                            token: voiceEvent.token,
+                            endpoint: voiceEvent.endpoint,
+                            sessionId: sessionId,
+                            channelId: this.voiceChannel,
+                        },
                     },
-                },
-            });
-            yield destinationNode.rest.updatePlayer({
-                guildId: this.guild,
-                data: {
-                    voice: {
-                        token: this.voiceState.event.token,
-                        endpoint: this.voiceState.event.endpoint,
-                        sessionId: (_e = this.voiceState) === null || _e === void 0 ? void 0 : _e.sessionId,
-                        channelId: this.voiceChannel,
-                    },
-                },
-            });
+                });
+            }
+            catch (error) {
+                this.state = currentNode.connected ? "CONNECTED" : "DISCONNECTED";
+                if (!currentNode.connected)
+                    this.playing = false;
+                throw error;
+            }
             this.node = destinationNode;
-            yield destroyOldNode(currentNode);
+            setTimeout(() => (this.state = "CONNECTED"), 5000);
+            if (currentNode.connected) {
+                try {
+                    yield currentNode.rest.destroyPlayer(this.guild);
+                }
+                catch (error) {
+                    this.manager.emit("nodeError", currentNode, error instanceof Error ? error : new Error("Failed to destroy player on the previous node."));
+                }
+            }
             return this;
         });
     }
